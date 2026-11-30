@@ -36,4 +36,4 @@ jobs:
               run: docker compose -f compose.prod.yaml config
 
             - name: deploy
-              run: docker compose up -d -f compose.prod.yaml --no-build
+              run: docker compose -f compose.prod.yaml up -d --no-build
