@@ -1,0 +1,116 @@
+name: CI pipeline
+
+on:
+    pull_request:
+        branches: [feature]
+        
+    push:
+        branches: [main]
+
+    workflow_dispatch:
+
+jobs:
+    frontend-ci:
+        runs-on: ubuntu-latest
+        steps:
+            - name: checkout code
+              uses: actions/checkout@v6
+              
+            - name: node setup
+              uses: actions/setup-node@v7
+              with:
+                node-version: 22
+                cache: 'npm'
+                cache-dependency-path: frontend/package-lock.json
+            
+            - name: install dependencies
+              working-directory: frontend 
+              run: npm ci
+
+            - name: lint-check 
+              working-directory: frontend
+              run: npm run lint
+
+            - name: build code
+              working-directory: frontend
+              run: npm run build
+
+            
+    backend-ci:
+        runs-on: ubuntu-latest
+
+        services:
+            postgres:
+                image: postgres:16
+                env:
+                    POSTGRES_DB: todo_app
+                    POSTGRES_USER: todo_app
+                    POSTGRES_PASSWORD: test_password
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd pg_isready
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 5
+
+        steps:
+            - name: checkout code
+              uses: actions/checkout@v6
+
+            - name: java setup
+              uses: actions/setup-java@v6
+              with:
+                distribution: temurin
+                java-version: '21'
+                cache: 'maven'
+                cache-dependency-path: backend/pom.xml
+            
+            - name: provide permissions
+              working-directory: backend
+              run: sed -i 's/\r$//' mvnw && chmod +x mvnw
+              
+            - name: test code
+              working-directory: backend
+              env:
+                DB_HOST: localhost
+                DB_PORT: 5432  
+                DB_NAME: todo_app 
+                DB_USERNAME: todo_app
+                DB_PASSWORD: test_password
+              run: ./mvnw test
+            
+
+    docker-build:
+        needs: [frontend-ci, backend-ci]
+        runs-on: ubuntu-latest
+        steps:
+            - name: checkout code
+              uses: actions/checkout@v6
+
+            - name: validate compose
+              run: docker compose config
+
+            - name: login to docker
+              uses: docker/login-action@v4
+              with: 
+                username: ${{ vars.DOCKERHUB_USERNAME }}
+                password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+            - name: Build and push
+              uses: docker/build-push-action@v7
+              with:
+                push: true
+                context: ./frontend
+                file: frontend/Dockerfile
+                tags: ${{ vars.DOCKERHUB_USERNAME }}/todo-frontend:latest
+
+            - name: Build and push
+              uses: docker/build-push-action@v7
+              with:
+                push: true
+                context: ./backend
+                file: backend/Dockerfile
+                tags: ${{ vars.DOCKERHUB_USERNAME }}/todo-backend:latest
+
+
