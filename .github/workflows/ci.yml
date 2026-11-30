@@ -3,6 +3,10 @@ name: CI pipeline
 on:
     pull_request:
         branches: [feature]
+        
+    push:
+        branches: [main]
+
     workflow_dispatch:
 
 jobs:
